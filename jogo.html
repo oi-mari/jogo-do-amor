@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>O Resgate no Castelo</title>
+    <style>
+        body { margin: 0; background: #1a1a1a; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; color: white; overflow: hidden; }
+        #game-viewport { width: 800px; height: 300px; background: linear-gradient(to bottom, #2c3e50, #000); border: 4px solid #444; position: relative; overflow: hidden; border-radius: 8px; }
+        #scrolling-world { position: absolute; width: 3000px; height: 100%; transition: transform 0.1s; }
+        
+        /* Personagens */
+        .entity { position: absolute; bottom: 20px; font-size: 40px; transition: bottom 0.1s; }
+        #player { left: 50px; z-index: 10; }
+        #castle { position: absolute; right: 50px; bottom: 0; font-size: 100px; text-align: center; }
+        #princess { position: absolute; bottom: 40px; right: 120px; font-size: 45px; z-index: 5; }
+        .fire { position: absolute; font-size: 30px; bottom: 40px; right: 125px; animation: burn 0.5s infinite; }
+        
+        /* Obstáculos */
+        .obstacle { position: absolute; bottom: 20px; font-size: 35px; }
+
+        /* UI */
+        #hud { margin-bottom: 10px; font-size: 20px; font-weight: bold; }
+        #controls { margin-top: 20px; display: flex; gap: 10px; }
+        button { padding: 15px 30px; font-size: 18px; cursor: pointer; border-radius: 8px; border: none; background: #e74c3c; color: white; }
+        
+        @keyframes burn { 0% { opacity: 1; transform: scale(1); } 50% { opacity: 0.7; transform: scale(1.2); } 100% { opacity: 1; transform: scale(1); } }
+        .hidden { display: none !important; }
+        .win-msg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,0.9); padding: 20px; border-radius: 10px; text-align: center; z-index: 100; }
+    </style>
+</head>
+<body>
+
+    <div id="hud">Vidas: <span id="lives">❤️❤️❤️</span> | Distância: <span id="dist">0</span>m</div>
+
+    <div id="game-viewport">
+        <div id="scrolling-world">
+            <div style="position:absolute; bottom:0; width:100%; height:20px; background:#333;"></div>
+            
+            <div id="player" class="entity">🏃‍♂️</div>
+            
+            <div id="obstacles-container"></div>
+
+            <div id="castle">🏰</div>
+            <div id="princess" class="entity">💃</div>
+            <div id="fire-effect" class="fire">🔥</div>
+        </div>
+
+        <div id="win-screen" class="win-msg hidden">
+            <h1>O AMOR VENCEU! 💖</h1>
+            <p id="final-emoji" style="font-size: 60px;">💏</p>
+            <button onclick="location.reload()">Jogar Novamente</button>
+        </div>
+    </div>
+
+    <div id="controls">
+        <button onmousedown="startMove(-1)" onmouseup="stopMove()">⬅️ Esquerda</button>
+        <button onmousedown="jump()">Jump (Space)</button>
+        <button onmousedown="startMove(1)" onmouseup="stopMove()">Direita ➡️</button>
+    </div>
+
+    <script>
+        const player = document.getElementById('player');
+        const world = document.getElementById('scrolling-world');
+        const fire = document.getElementById('fire-effect');
+        const princess = document.getElementById('princess');
+        const livesEl = document.getElementById('lives');
+        const distEl = document.getElementById('dist');
+
+        let playerX = 50;
+        let playerY = 0;
+        let lives = 3;
+        let isJumping = false;
+        let moveDir = 0;
+        let gameActive = true;
+        const worldEnd = 2800;
+
+        // Gerar Obstáculos Variados
+        const obsTypes = ['🐍', '💃', '🌵', '🐺'];
+        const obstacles = [];
+        for (let i = 400; i < worldEnd - 200; i += 400 + Math.random() * 300) {
+            const type = obsTypes[Math.floor(Math.random() * obsTypes.length)];
+            const div = document.createElement('div');
+            div.className = 'obstacle';
+            div.innerHTML = type;
+            div.style.left = i + 'px';
+            document.getElementById('obstacles-container').appendChild(div);
+            obstacles.push({ x: i, el: div, hit: false });
+        }
+
+        function update() {
+            if (!gameActive) return;
+
+            // Movimento
+            playerX += moveDir * 7;
+            if (playerX < 0) playerX = 0;
+            if (playerX > worldEnd) playerX = worldEnd;
+
+            // Gravidade simples
+            if (isJumping) {
+                playerY += 8;
+                if (playerY >= 120) isJumping = false;
+            } else if (playerY > 0) {
+                playerY -= 8;
+            }
+
+            // Atualizar Visual
+            player.style.left = playerX + 'px';
+            player.style.bottom = (20 + playerY) + 'px';
+            distEl.innerText = Math.floor(playerX / 28);
+
+            // Câmera (Scroll)
+            let scrollX = -playerX + 100;
+            if (scrollX > 0) scrollX = 0;
+            if (scrollX < -2200) scrollX = -2200;
+            world.style.transform = `translateX(${scrollX}px)`;
+
+            // Checar Colisões
+            obstacles.forEach(obs => {
+                if (!obs.hit && Math.abs(playerX - obs.x) < 40 && playerY < 30) {
+                    obs.hit = true;
+                    obs.el.style.opacity = "0.3";
+                    takeDamage();
+                }
+            });
+
+            // Checar Vitória
+            if (playerX >= worldEnd - 150) {
+                winGame();
+            }
+
+            requestAnimationFrame(update);
+        }
+
+        function takeDamage() {
+            lives--;
+            livesEl.innerText = "❤️".repeat(lives);
+            if (lives <= 0) {
+                alert("Game Over! Tente novamente.");
+                location.reload();
+            }
+        }
+
+        function winGame() {
+            gameActive = false;
+            fire.classList.add('hidden'); // Remove chamas
+            player.innerHTML = "👨";
+            princess.innerHTML = "👩";
+            document.getElementById('win-screen').classList.remove('hidden');
+        }
+
+        // Controles
+        function startMove(dir) { moveDir = dir; player.style.transform = dir < 0 ? 'scaleX(-1)' : 'scaleX(1)'; }
+        function stopMove() { moveDir = 0; }
+        function jump() { if (playerY === 0) isJumping = true; }
+
+        window.addEventListener('keydown', e => {
+            if (e.code === 'ArrowRight') startMove(1);
+            if (e.code === 'ArrowLeft') startMove(-1);
+            if (e.code === 'Space') jump();
+        });
+        window.addEventListener('keyup', e => {
+            if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') stopMove();
+        });
+
+        update();
+    </script>
+</body>
+</html>
